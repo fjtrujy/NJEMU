@@ -1,4 +1,4 @@
-# CPS1 and CPS2 widescreen: Street Fighter II, Champion Edition and Street Fighter Alpha
+# CPS1 and CPS2 widescreen: Street Fighter II, Champion Edition, Street Fighter Alpha and Tower of Doom
 
 CPS1 and CPS2 games show hardware X `[64,448)`, 384x224 pixels that the
 arcade monitor displays at 4:3. NJEMU's wide view shows hardware X
@@ -174,3 +174,65 @@ Before the vertex buffers were resized, the wider view overflowed them and
 some scroll1 HUD tiles disappeared; the same overflow could occur on CPS1.
 Manual play and the stages missing from the attraction sequence were not
 tested. Other revisions and clones need their own profiles.
+
+## Dungeons & Dragons: Tower of Doom
+
+`resources/cps2/widescreen/ddtodu.ini` is for the USA 940125 program
+(`ddtodu`). The fingerprint covers the 1.5 MiB decrypted opcode region
+(CRC32 `b0625267`): 170 changed words, 262 guarded words. The other
+revisions (the `ddtod` parent among them) have no profile.
+
+This is a side-scrolling game, not a fighting game, so the view does not
+shift with a linear formula. Stages scroll through stretches: the camera
+moves right with the players up to a limit (`$ff865c`), then waits for the
+fight to end. The game draws only what the native view needs, and the art of
+a stretch ends 384 pixels past its camera limit. Three problems showed up in
+the wider view: the far background had black columns while scrolling, a
+black bar appeared at the end of every stretch, and a black strip showed at
+the top left at the start of the first stage.
+
+- **Tile streaming**: scroll2 (16-pixel tiles) and scroll3 (32-pixel tiles)
+  are filled a column at a time as the camera moves, and a row at a time on
+  vertical scrolling. The profile draws new columns further out on both
+  sides and makes the rows longer, so the tilemaps cover the wide view at any
+  slide (below).
+- **Slide**: near the end of a stretch the view slides inward by up to 48
+  pixels, `48 - (limit - camera) / 2`; at the start of a stage it slides the
+  other way by `48 - camera / 2`. The slide follows its target by 2 pixels a
+  frame going up and 1 going down, so it never jumps. It applies only while
+  `$ff805f` is set (gameplay, including the attraction demo), and is 0 on
+  title, story and ranking screens.
+- **Scroll layers**: the vblank code at `0xc34` writes last frame's scroll2
+  and scroll3 shadows minus 64 to the CPS-A registers. It now jumps to
+  `0x17fe00`, which also subtracts the slide, updates it and jumps back to
+  `0xc58`. scroll1 holds the HUD and the dialog text and keeps its place.
+- **Objects**: the sprite list builder at `0x5846` computes
+  `x - camera + 64` at five places. The 64 now comes from a work RAM word
+  holding slide + 64. Dialog frames (`0xfbf56`, `0x112c5e`) and choice marks
+  (six places from `0x112f48`) are objects that the game places at camera +
+  an offset. They now subtract the same word, so they stay around their text.
+- The routines live at `0x17fe00`, at the end of the stage map data
+  (`0x160000-0x17ffff`). The game reads that data from the unmodified
+  program image and runs no code there, so the decrypted copy of that area
+  is free.
+- The slide is kept at `$ff5c00` and `$ff5c02`. `$ff2000-$ff7fff` stayed
+  zero in every RAM capture taken during this work.
+
+The camera, walls and collisions are not modified. Players still stop at
+the game's own edges of the native view, while enemies can enter from the
+wider margins and be hit there.
+
+Validated on the local macOS build (Desktop, `GUI=OFF`, non-release) with
+scripted input over the first stage: the opening dialogs, the first stretch
+up to its camera limit, and walking back and forth from there. No black
+columns remained at either edge, objects stayed on their shadows, and dialog
+frames stayed around their text. The first stage was also played by hand,
+including its dialogs. Later stages and vertical scrolling were
+not exercised.
+
+Known limits:
+
+- When a fight locks the camera in the middle of a stretch, the view may
+  slide slowly by a few pixels as the limit moves.
+- Title, story and ranking screens keep the width the game draws them
+  with.
