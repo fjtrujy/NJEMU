@@ -1209,6 +1209,7 @@ if("${TARGET}" STREQUAL "CPS1")
 elseif("${TARGET}" STREQUAL "CPS2")
     if(CPS_WIDESCREEN)
         list(APPEND NJEMU_DISTRIBUTED_RESOURCE_FILES
+            widescreen/ddtodu.ini
             widescreen/sfa.ini
         )
     endif()
