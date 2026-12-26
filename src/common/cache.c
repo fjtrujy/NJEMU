@@ -173,6 +173,7 @@ static int num_pcm_cache;
 static uint16_t ALIGN16_DATA pcm_blocks[MAX_PCM_BLOCKS];
 static uint8_t pcm_valid_parts[MAX_PCM_BLOCKS];
 static int32_t pcm_fd;
+static char pcm_path[PATH_MAX];
 static int64_t cache_file_pos;
 static int64_t pcm_file_pos;
 static int cache_storage_handle = -1;
@@ -1180,7 +1181,6 @@ int cache_start(const memory_plan_t *plan, void *preallocated_gfx, void *preallo
 	int32_t fd;
 	int requested_pcm_blocks;
 	char crom_path[PATH_MAX];
-	char pcm_path[PATH_MAX];
 #endif
 
 	if (plan == NULL)
@@ -1315,31 +1315,12 @@ int cache_start(const memory_plan_t *plan, void *preallocated_gfx, void *preallo
 		return 0;
 	}
 
-	if (cache_type == CACHE_RAWFILE)
-	{
-		if (option_sound_enable && disable_sound && requested_pcm_blocks > 0)
-		{
-			pcm_fd = mvs_processed_asset_open(MVS_PROCESSED_VROM);
-			if (pcm_fd >= 0)
-			{
-				pcm_file_pos = 0;
-				pcm_storage_handle = cache_storage_open_optional(pcm_path, "pcm");
-			}
-		}
-	}
-
 	/* Open crom for block access (folder format only) */
 	if (cache_type == CACHE_RAWFILE)
 	{
 		if ((cache_fd = cachefile_open_resolved(CACHE_CROM, crom_path,
 			sizeof(crom_path))) < 0)
 		{
-			if (pcm_fd >= 0)
-			{
-				close(pcm_fd);
-				pcm_fd = -1;
-			}
-			cache_storage_close_optional(&pcm_storage_handle);
 			msg_printf(TEXT(COULD_NOT_OPEN_CACHE_FILE));
 			return 0;
 		}
@@ -1548,6 +1529,23 @@ int cache_start(const memory_plan_t *plan, void *preallocated_gfx, void *preallo
 	cache_list_init(cache_data, num_cache, &head, &tail);
 
 #if (EMU_SYSTEM == MVS)
+	/* V-ROM ownership can differ from C-ROM ownership on clones. Resolve
+	 * audio independently and keep the actual path for fast I/O and resume. */
+	if (option_sound_enable && disable_sound && requested_pcm_blocks > 0)
+	{
+		pcm_fd = cachefile_open_resolved(CACHE_VROM, pcm_path, sizeof(pcm_path));
+		if (pcm_fd < 0)
+			pcm_fd = mvs_processed_zip_vrom_open(pcm_path, sizeof(pcm_path),
+				memory_length_sound1);
+		if (pcm_fd >= 0)
+		{
+			pcm_file_pos = 0;
+			pcm_storage_handle = cache_storage_open_optional(pcm_path, "pcm");
+		}
+		else
+			printf("[cache] PCM unavailable: check processed vrom and free space\n");
+	}
+
 	/* GFX/C-ROM is the primary cache target. Only after it has been secured do
 	 * we consume the PCM target, retrying down in cache-block increments when
 	 * fragmentation prevents the planned contiguous allocation. */
@@ -1766,11 +1764,10 @@ void cache_sleep(int flag)
 	#if (EMU_SYSTEM == MVS)
 			if (pcm_cache_enable)
 			{
-				char path[PATH_MAX];
-				pcm_fd = cachefile_open_resolved(CACHE_VROM, path, sizeof(path));
+				pcm_fd = open(pcm_path, O_RDONLY);
 				pcm_file_pos = pcm_fd >= 0 ? 0 : -1;
 				if (pcm_fd >= 0)
-					pcm_storage_handle = cache_storage_open_optional(path, "pcm");
+					pcm_storage_handle = cache_storage_open_optional(pcm_path, "pcm");
 			}
 #endif
 		}

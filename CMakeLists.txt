@@ -1859,6 +1859,19 @@ if(BUILD_TESTING AND PLATFORM STREQUAL "DESKTOP")
             ${CMAKE_CURRENT_SOURCE_DIR}/src)
         target_compile_options(mvs_pcm_partial_tests PRIVATE ${WARNING_OPTIONS})
         add_test(NAME mvs_pcm_partial_tests COMMAND mvs_pcm_partial_tests)
+        if(USE_CACHE)
+            add_executable(mvs_vrom_tests
+                tests/mvs_vrom_tests.c
+                src/mvs/processed_assets.c
+                src/common/zip_archive.c)
+            target_include_directories(mvs_vrom_tests PRIVATE
+                ${CMAKE_CURRENT_SOURCE_DIR}/src ${MINIZ_INCLUDE_DIRS})
+            if(MINIZ_COMPILE_DEFINITIONS)
+                target_compile_definitions(mvs_vrom_tests PRIVATE ${MINIZ_COMPILE_DEFINITIONS})
+            endif()
+            target_link_libraries(mvs_vrom_tests PRIVATE "$<LINK_ONLY:${NJEMU_MINIZ_TARGET}>")
+            add_test(NAME mvs_vrom_tests COMMAND mvs_vrom_tests)
+        endif()
         add_executable(ym2610_adpcma_job_tests
             tests/ym2610_adpcma_job_tests.c
             src/common/ym2610_adpcma_job.c)
