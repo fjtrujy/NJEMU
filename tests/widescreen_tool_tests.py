@@ -307,6 +307,23 @@ class ProfileTests(unittest.TestCase):
         patched = wide.apply_profile(test_profile, bytes(synthetic), enable=True)
         self.assertEqual(wide.apply_profile(test_profile, patched, enable=False), bytes(synthetic))
 
+    def test_cps2_ddtodu_profile_keeps_routines_past_the_code(self):
+        profile = wide.load_profile(ROOT / 'resources/cps2/widescreen/ddtodu.ini')
+        self.assertEqual((profile.game, profile.status, profile.layers), ('ddtodu', 'verified', None))
+        self.assertEqual((profile.program_size, profile.program_crc32), (0x180000, 0xb0625267))
+        self.assertEqual(len(profile.words), 262)
+        self.assertEqual(sum(w.original != w.wide for w in profile.words), 170)
+        words = {w.offset: w for w in profile.words}
+        self.assertEqual([words[0xc34 + i].wide for i in (0, 2, 4)], [0x4ef9, 0x0017, 0xfe00])
+        # Routines only in the stage map area past the code, which the game reads as data.
+        self.assertTrue(all(0x17fe00 <= w.offset < 0x180000 for w in profile.words if w.offset >= 0x160000))
+        synthetic = bytearray(profile.program_size)
+        for w in profile.words:
+            struct.pack_into('>H', synthetic, w.offset, w.original)
+        test_profile = replace(profile, program_crc32=wide.fingerprint(synthetic))
+        patched = wide.apply_profile(test_profile, bytes(synthetic), enable=True)
+        self.assertEqual(wide.apply_profile(test_profile, patched, enable=False), bytes(synthetic))
+
     def test_scan_finds_new_unsigned_windows_without_known_constants(self):
         program = bytearray(self.program)
         # Deliberately use constants absent from the old width-constant heuristic.
