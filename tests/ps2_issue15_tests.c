@@ -10,7 +10,7 @@
 #include "ps2/ps2_pad_packet.h"
 #include "ps2/ps2_video_filter_policy.h"
 #include "ps2/ps2_native_240p_policy.h"
-#include "ps2/ps2_input_edge_latch.h"
+#include "ps2/ps2_input_queue.h"
 
 static void test_single_transport_gap(void)
 {
@@ -120,56 +120,100 @@ static void test_native_cps_progressive_output(void)
     assert(!ps2_use_native_cps_240p(0, 1, 1));
 }
 
+static void record_buttons(ps2_input_queue_t *queue, uint32_t buttons)
+{
+    input_state_t state = {0};
+    state.buttons = buttons;
+    ps2_input_queue_record(queue, &state);
+}
+
+static uint32_t poll_buttons(ps2_input_queue_t *queue, ps2_input_sample_cache_t *cache)
+{
+    input_state_t out;
+    assert(ps2_input_queue_poll(queue, cache, &out));
+    return input_state_digital_buttons(&out);
+}
+
 static void test_between_frame_punch_edges(void)
 {
-    ps2_input_edge_latch_t player1 = {0};
-    ps2_input_edge_latch_t player2 = {0};
+    ps2_input_queue_t p1 = {0}, p2 = {0};
+    ps2_input_sample_cache_t c1 = {0}, c2 = {0};
+    const uint32_t sequence[] = {
+        PLATFORM_PAD_B1, 0, PLATFORM_PAD_B1, 0,
+        PLATFORM_PAD_B3, 0, PLATFORM_PAD_B2, 0,
+        PLATFORM_PAD_DOWN, PLATFORM_PAD_DOWN | PLATFORM_PAD_RIGHT,
+        PLATFORM_PAD_RIGHT, PLATFORM_PAD_RIGHT | PLATFORM_PAD_B1, 0,
+        PLATFORM_PAD_B3 | PLATFORM_PAD_B4, 0
+    };
+    unsigned i, n = sizeof(sequence) / sizeof(sequence[0]);
 
-    /* A full down/up transition between polls still yields one punch. */
-    ps2_input_edge_latch_record(&player1, 0);
-    ps2_input_edge_latch_record(&player1, PLATFORM_PAD_B3);
-    ps2_input_edge_latch_record(&player1, 0);
-    assert(ps2_input_edge_latch_consume(&player1, 0, 1) == PLATFORM_PAD_B3);
-    assert(ps2_input_edge_latch_consume(&player1, 0, 1) == 0);
+    /* Stall the consumer for the entire sequence. Duplicate reads must
+     * neither add frames nor merge separate taps into a chord. */
+    record_buttons(&p2, 0);
+    for (i = 0; i < n; i++) {
+        record_buttons(&p1, sequence[i]);
+        record_buttons(&p1, sequence[i]);
+    }
+    assert(poll_buttons(&p2, &c2) == 0);
+    for (i = 0; i < n; i++)
+        assert(poll_buttons(&p1, &c1) == sequence[i]);
+    assert(p1.raw_presses == 9);
+    assert(p1.captured == n && p1.queued == n && p1.delivered == n);
+    assert(poll_buttons(&p1, &c1) == 0);
 
-    /* Repeated taps and other players have independent lifetimes. */
-    ps2_input_edge_latch_record(&player1, PLATFORM_PAD_B3);
-    ps2_input_edge_latch_record(&player1, 0);
-    assert(ps2_input_edge_latch_consume(&player2, 0, 1) == 0);
-    assert(ps2_input_edge_latch_consume(&player1, 0, 1) == PLATFORM_PAD_B3);
+    /* A short release between two held frames separates repeated punches. */
+    record_buttons(&p1, PLATFORM_PAD_B1);
+    assert(poll_buttons(&p1, &c1) == PLATFORM_PAD_B1);
+    record_buttons(&p1, 0);
+    record_buttons(&p1, PLATFORM_PAD_B1);
+    assert(poll_buttons(&p1, &c1) == 0);
+    assert(poll_buttons(&p1, &c1) == PLATFORM_PAD_B1);
+    assert(poll_buttons(&p1, &c1) == PLATFORM_PAD_B1);
+}
 
-    /* A held button remains level-triggered, never synthesized repeatedly. */
-    ps2_input_edge_latch_record(&player1, PLATFORM_PAD_RIGHT);
-    assert(ps2_input_edge_latch_consume(&player1, PLATFORM_PAD_RIGHT, 1) ==
-        PLATFORM_PAD_RIGHT);
-    assert(ps2_input_edge_latch_consume(&player1, PLATFORM_PAD_RIGHT, 1) ==
-        PLATFORM_PAD_RIGHT);
-    assert(ps2_input_edge_latch_consume(&player1, 0, 1) == 0);
+static void test_queue_lifecycle(void)
+{
+    ps2_input_queue_t q = {0};
+    ps2_input_sample_cache_t cache = {0};
+    input_state_t out;
+    input_state_t stick = {0};
+    unsigned i;
 
-    /* A stale cached sample must not create a second edge. */
-    ps2_input_edge_latch_record(&player1, PLATFORM_PAD_B1);
-    ps2_input_edge_latch_record(&player1, 0);
-    assert(ps2_input_edge_latch_consume(&player1, PLATFORM_PAD_B1, 0) ==
-        PLATFORM_PAD_B1);
-    assert(ps2_input_edge_latch_consume(&player1, 0, 1) == 0);
+    record_buttons(&q, PLATFORM_PAD_START | PLATFORM_PAD_B3);
+    record_buttons(&q, PLATFORM_PAD_SELECT);
+    assert(poll_buttons(&q, &cache) == (PLATFORM_PAD_SELECT | PLATFORM_PAD_B3));
+    record_buttons(&q, 0);
+    assert(poll_buttons(&q, &cache) == 0);
+    assert(q.count == 0);
 
-    /* Menu chords are never constructed from two non-overlapping taps. */
-    ps2_input_edge_latch_record(&player1, PLATFORM_PAD_START);
-    ps2_input_edge_latch_record(&player1, 0);
-    ps2_input_edge_latch_record(&player1, PLATFORM_PAD_SELECT);
-    ps2_input_edge_latch_record(&player1, 0);
-    assert(ps2_input_edge_latch_consume(&player1, 0, 1) == 0);
+    stick.axis_flags = INPUT_AXIS_LX;
+    stick.lx = INPUT_ANALOG_LOW_THRESHOLD;
+    ps2_input_queue_record(&q, &stick);
+    stick.lx = INPUT_ANALOG_NEUTRAL;
+    ps2_input_queue_record(&q, &stick);
+    q.valid = false;
+    assert(poll_buttons(&q, &cache) == PLATFORM_PAD_LEFT);
+    assert(poll_buttons(&q, &cache) == 0);
+    assert(poll_buttons(&q, &cache) == 0);
+    assert(!ps2_input_queue_poll(&q, &cache, &out));
 
-    ps2_input_edge_latch_record(&player1, PLATFORM_PAD_LEFT);
-    ps2_input_edge_latch_reset(&player1);
-    assert(ps2_input_edge_latch_consume(&player1, 0, 1) == 0);
+    record_buttons(&q, PLATFORM_PAD_RIGHT);
+    ps2_input_queue_reset(&q);
+    record_buttons(&q, 0);
+    assert(poll_buttons(&q, &cache) == 0);
 
-    /* Arming after loading starts from the current physical level only;
-     * a browser/previous-game tap cannot be delivered a second time. */
-    ps2_input_edge_latch_reset(&player1);
-    assert(ps2_input_edge_latch_consume(&player1, PLATFORM_PAD_B1, 1) ==
-        PLATFORM_PAD_B1);
-    assert(ps2_input_edge_latch_consume(&player1, 0, 1) == 0);
+    /* Wrap the ring, then overflow with a release and resynchronize. */
+    for (i = 0; i < 3 * PS2_INPUT_QUEUE_CAPACITY; i++) {
+        uint32_t level = i % 2 ? PLATFORM_PAD_B2 : PLATFORM_PAD_B1;
+        record_buttons(&q, level);
+        if (i < 2 * PS2_INPUT_QUEUE_CAPACITY)
+            assert(poll_buttons(&q, &cache) == level);
+    }
+    assert(q.count == PS2_INPUT_QUEUE_CAPACITY);
+    record_buttons(&q, 0);
+    assert(q.overflow_drops == PS2_INPUT_QUEUE_CAPACITY);
+    assert(poll_buttons(&q, &cache) == 0);
+    assert(q.count == 0);
 }
 
 int main(void)
@@ -181,5 +225,6 @@ int main(void)
     test_240p_filter_policy();
     test_native_cps_progressive_output();
     test_between_frame_punch_edges();
+    test_queue_lifecycle();
     return 0;
 }

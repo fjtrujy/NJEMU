@@ -14,7 +14,7 @@
 #include "ps2/ps2_input_sample_cache.h"
 #include "ps2/ps2_pad_presence.h"
 #include "ps2/ps2_pad_packet.h"
-#include "ps2/ps2_input_edge_latch.h"
+#include "ps2/ps2_input_queue.h"
 
 #define PS2_MAX_PORT      2 /* each ps2 has 2 ports */
 #define PS2_MAX_SLOT      4 /* maximum - 4 slots in one multitap */
@@ -30,7 +30,9 @@ struct JoyInfo
 {
     uint8_t padBuf[256];
     ps2_input_sample_cache_t sample_cache;
-    ps2_input_edge_latch_t edge_latch;
+    ps2_input_queue_t queue;
+    uint32_t generation;
+    bool sampling;
     uint16_t btns;
     uint8_t analog_state[PS2_TOTAL_AXIS];
     uint8_t port;
@@ -81,8 +83,32 @@ static void decodePadState(const struct padButtonStatus *pad, input_state_t *out
 	}
 }
 
-/* The sampler runs on a regular EE thread, never from the VBLANK interrupt.
- * It captures edges that would disappear between game-frame PADMAN reads. */
+static bool readJoyInfo(struct JoyInfo *info, input_state_t *sample)
+{
+	struct padButtonStatus pad = {0};
+	int length = padRead(info->port, info->slot, &pad);
+
+	if (!ps2_pad_packet_valid(length,
+		offsetof(struct padButtonStatus, btns) + sizeof(pad.btns),
+		pad.mode, pad.btns))
+		return false;
+	decodePadState(&pad, sample);
+	return true;
+}
+
+/* Called with interrupts disabled. Discard any read in flight across a
+ * menu transition, disconnect or slot reuse. */
+static void resetJoyInput(struct JoyInfo *info)
+{
+	info->generation++;
+	info->sampling = false;
+	ps2_input_queue_reset(&info->queue);
+	info->sample_cache.valid = 0;
+	info->sample_cache.missed = 0;
+}
+
+/* Sole PADMAN reader while gameplay capture is armed. Keep libpad calls
+ * outside the short critical section shared with the frame consumer. */
 static void ps2_input_sampler(void *arg)
 {
 	ps2_input_t *ps2 = (ps2_input_t *)arg;
@@ -96,24 +122,29 @@ static void ps2_input_sampler(void *arg)
 			continue;
 		for (index = 0; index < MAX_CONTROLLERS; index++) {
 			struct JoyInfo *info = &joyInfo[index];
-			struct padButtonStatus pad = {0};
+			input_state_t sample;
+			uint32_t generation = info->generation;
 			int state;
-			int length;
+			bool valid;
 
-			if (!info->opened || !info->was_ready)
+			if (!info->sampling || !info->opened || !info->was_ready)
 				continue;
 			state = padGetState(info->port, info->slot);
-			if (state != PAD_STATE_STABLE && state != PAD_STATE_FINDCTP1)
-				continue;
-			length = padRead(info->port, info->slot, &pad);
-			if (!ps2_pad_packet_valid(length,
-				offsetof(struct padButtonStatus, btns) + sizeof(pad.btns),
-				pad.mode, pad.btns))
-				continue;
+			valid = (state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1)
+				&& readJoyInfo(info, &sample);
 			DIntr();
-			if (ps2->edge_capture_enabled && info->opened && info->was_ready)
-				ps2_input_edge_latch_record(&info->edge_latch,
-					decodePadButtons(pad.btns));
+			if (ps2->edge_capture_enabled && generation == info->generation) {
+				if (state == PAD_STATE_DISCONN || state == PAD_STATE_ERROR ||
+					state == PAD_STATE_FINDPAD) {
+					resetJoyInput(info);
+					info->was_ready = 0;
+					info->analog_mode_configured = 0;
+				} else if (valid) {
+					ps2_input_queue_record(&info->queue, &sample);
+				} else {
+					info->queue.valid = false;
+				}
+			}
 			EIntr();
 		}
 	}
@@ -157,18 +188,6 @@ failed:
 	ps2_stop_input_sampler(ps2);
 }
 
-static bool ps2_deliver_sample(struct JoyInfo *info, bool valid, bool fresh,
-	input_state_t *state)
-{
-	if (valid) {
-		DIntr();
-		state->buttons = ps2_input_edge_latch_consume(&info->edge_latch,
-			state->buttons, fresh);
-		EIntr();
-	}
-	return valid;
-}
-
 static void ps2_set_edge_capture(void *data, bool enabled)
 {
 	ps2_input_t *ps2 = (ps2_input_t *)data;
@@ -178,9 +197,21 @@ static void ps2_set_edge_capture(void *data, bool enabled)
 		return;
 	/* Edges captured in menu screens must never replay as game controls. */
 	DIntr();
-	ps2->edge_capture_enabled = enabled ? 1 : 0;
-	for (index = 0; index < MAX_CONTROLLERS; index++)
-		ps2_input_edge_latch_reset(&joyInfo[index].edge_latch);
+	ps2->edge_capture_enabled = enabled && ps2->sampler_running;
+	for (index = 0; index < MAX_CONTROLLERS; index++) {
+		struct JoyInfo *info = &joyInfo[index];
+		bool seed = ps2->edge_capture_enabled && info->sample_cache.valid;
+		resetJoyInput(info);
+		/* The first game frame already polled directly. Preserve its held
+		 * level until the first worker tick without enqueueing it again. */
+		if (seed) {
+			info->sampling = true;
+			info->queue.latest = info->sample_cache.last_good;
+			info->queue.level = input_state_digital_buttons(&info->queue.latest)
+				& ~PS2_LIVE_BUTTONS;
+			info->queue.valid = true;
+		}
+	}
 	EIntr();
 }
 
@@ -194,15 +225,13 @@ static void closeJoyInfo(struct JoyInfo *info)
 	if (!info->opened)
 		return;
 
-	padPortClose(info->port, info->slot);
-	info->sample_cache.valid = 0;
-	info->sample_cache.missed = 0;
 	DIntr();
-	ps2_input_edge_latch_reset(&info->edge_latch);
+	resetJoyInput(info);
 	info->was_ready = 0;
-	EIntr();
-	info->analog_mode_configured = 0;
 	info->opened = 0;
+	EIntr();
+	padPortClose(info->port, info->slot);
+	info->analog_mode_configured = 0;
 }
 
 static void refreshJoyInfo(ps2_input_t *ps2)
@@ -253,12 +282,8 @@ static int32_t joyInfoState(struct JoyInfo *info)
 		state == PAD_STATE_FINDPAD)
 	{
 		info->analog_mode_configured = 0;
-		info->sample_cache.valid = 0;
-		info->sample_cache.missed = 0;
-		/* The sampler may be interrupted between observing a press and the
-		 * gameplay poll that detects a disconnect. Clear the edge atomically. */
 		DIntr();
-		ps2_input_edge_latch_reset(&info->edge_latch);
+		resetJoyInput(info);
 		info->was_ready = 0;
 		EIntr();
 	}
@@ -458,50 +483,49 @@ static void ps2_free(void *data)
 	free(ps2);
 }
 
-static bool ps2_sample(void *data, uint32_t controller, input_state_t *state) {
-	ps2_input_t *ps2 = (ps2_input_t*)data;
-	struct padButtonStatus paddata = {0};
+static bool ps2_sample(void *data, uint32_t controller, input_state_t *state)
+{
+	ps2_input_t *ps2 = (ps2_input_t *)data;
+	struct JoyInfo *info;
 	input_state_t fresh;
-	bool valid;
-	int32_t ret;
-	struct JoyInfo *info = NULL;
+	bool ready, valid;
 
-	if (ps2 == NULL || state == NULL)
+	if (!ps2 || !state)
 		return false;
-
 	info = getActiveJoyInfo(controller);
-	if (info == NULL) {
+	if (!info)
 		return false;
-	}
-	if (!configureJoyInfoAnalogMode(info)) {
-		valid = ps2_input_sample_cache_update(&info->sample_cache, true,
-			false, NULL, state);
-		return ps2_deliver_sample(info, valid, false, state);
+
+	ready = configureJoyInfoAnalogMode(info);
+	if (ps2->edge_capture_enabled) {
+		DIntr();
+		/* Do not accumulate moves for unused multitap slots. */
+		info->sampling = true;
+		valid = ps2_input_queue_poll(&info->queue, &info->sample_cache, state);
+		EIntr();
+#ifdef PS2_INPUT_QUEUE_TRACE
+		if (controller == 0) {
+			static unsigned frames, presses;
+			static uint32_t previous;
+			uint32_t buttons = valid ? input_state_digital_buttons(state) : 0;
+			presses += (buttons & ~previous & PLATFORM_PAD_B3) != 0;
+			previous = buttons;
+			if (++frames % 180 == 0) {
+				const ps2_input_queue_t *q = &info->queue;
+				printf("[ps2_input] frames=%u raw=%u changes=%u queued=%u delivered=%u dropped=%u square=%u\n",
+					frames, (unsigned)q->raw_presses, (unsigned)q->captured,
+					(unsigned)q->queued, (unsigned)q->delivered,
+					(unsigned)q->overflow_drops, presses);
+			}
+		}
+#endif
+		return valid;
 	}
 
-	ret = padRead(info->port, info->slot, &paddata);
-	/* A positive short packet must not turn zero-initialized btns into
-	 * a spurious 0xffff set of pressed buttons. */
-	if (ret < (int)(offsetof(struct padButtonStatus, btns) +
-		sizeof(paddata.btns))) {
-		valid = ps2_input_sample_cache_update(&info->sample_cache, true,
-			false, NULL, state);
-		return ps2_deliver_sample(info, valid, false, state);
-	}
-
-	if (!ps2_pad_packet_valid(ret,
-		offsetof(struct padButtonStatus, btns) + sizeof(paddata.btns),
-		paddata.mode, paddata.btns)) {
-		valid = ps2_input_sample_cache_update(&info->sample_cache, true,
-			false, NULL, state);
-		return ps2_deliver_sample(info, valid, false, state);
-	}
-
-	decodePadState(&paddata, &fresh);
-
-	valid = ps2_input_sample_cache_update(&info->sample_cache, true,
-		true, &fresh, state);
-	return ps2_deliver_sample(info, valid, true, state);
+	/* Menus and systems where the sampler could not start poll directly. */
+	valid = ready && readJoyInfo(info, &fresh);
+	return ps2_input_sample_cache_update(&info->sample_cache, true,
+		valid, &fresh, state);
 }
 
 input_driver_t input_ps2 = {
