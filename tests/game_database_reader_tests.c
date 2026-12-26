@@ -119,7 +119,7 @@ int main(int argc, char **argv)
 	error = game_database_open(&database, argv[1], GAME_DATABASE_CORE_CPS2);
 	CHECK(error == GAME_DATABASE_OK);
 	CHECK(game_database_validate(&database) == GAME_DATABASE_OK);
-	CHECK(game_database_count(&database) == 286);
+	CHECK(game_database_count(&database) == 287);
 	for (i = 0; i < game_database_count(&database); i++)
 	{
 		uint32_t j;
@@ -136,8 +136,8 @@ int main(int argc, char **argv)
 				CHECK(game_database_get_rom(&database, &region, k, &rom) == GAME_DATABASE_OK);
 		}
 	}
-	CHECK(region_total == 1387);
-	CHECK(rom_total == 5382);
+	CHECK(region_total == 1392);
+	CHECK(rom_total == 5402);
 	CHECK(game_database_find_game(&database, "not_a_game", &game)
 		== GAME_DATABASE_ERROR_NOT_FOUND);
 
@@ -146,6 +146,10 @@ int main(int argc, char **argv)
 	CHECK(game.data[1] == 0xabcdef01u);
 	CHECK(game.data[2] == 0x00400000u);
 	CHECK(game.parent_name[0] == '\0');
+
+	CHECK(game_database_find_game(&database, "xmvsfplus", &game) == GAME_DATABASE_OK);
+	CHECK(strcmp(game.parent_name, "xmvsf") == 0);
+	CHECK(game.region_count == 5);
 
 	CHECK(game_database_find_game(&database, "ddtodd", &game) == GAME_DATABASE_OK);
 	CHECK((game.core_flags & GAME_DATABASE_CPS2_PHOENIX) != 0);

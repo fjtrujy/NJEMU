@@ -7126,6 +7126,38 @@ FILENAME( xmvsf, cps2, 0, 1, 0, 0 )
 	ROM( 2, xvs.12m, 0x200000, 0x200000, 0x7b11e460 )
 END
 
+FILENAME( xmvsfplus, xmvsf, 0, 1, 0, 0 )
+	REGION( 0x380000, CPU1, 0 )
+	ROM( 0, xvsplus.03f, 0x000000, 0x80000, 0x387a5855 )
+	ROM( 0, xvsplus.04f, 0x080000, 0x80000, 0x2cdf254d )
+	ROM( 0, xvsplus.05a, 0x100000, 0x80000, 0xe167fd0c )
+	ROM( 0, xvs.06a,  0x180000, 0x80000, 0xce2f9ed1 )
+	ROM( 0, xvs.07,   0x200000, 0x80000, 0x08f0abed )
+	ROM( 0, xvsplus.08, 0x280000, 0x80000, 0x5654270f )
+	ROM( 0, xvsplus.09, 0x300000, 0x80000, 0x157e452a )
+
+	REGION( 0x380000, USER1, 0 )
+
+	REGION( 0x2000000, GFX1, 0 )
+	ROMX( 0, xvsplus.13m, 0x0000000, 0x400000, 0x655125e8, 2, 6 )
+	ROMX( 0, xvsplus.15m, 0x0000002, 0x400000, 0xbd3562d2, 2, 6 )
+	ROMX( 0, xvsplus.17m, 0x0000004, 0x400000, 0xdcaf0ec4, 2, 6 )
+	ROMX( 0, xvsplus.19m, 0x0000006, 0x400000, 0xee89c22c, 2, 6 )
+	ROMX( 0, xvs.14m, 0x1000000, 0x400000, 0xbcac2e41, 2, 6 )
+	ROMX( 0, xvs.16m, 0x1000002, 0x400000, 0xea04a272, 2, 6 )
+	ROMX( 0, xvs.18m, 0x1000004, 0x400000, 0xb0def86a, 2, 6 )
+	ROMX( 0, xvs.20m, 0x1000006, 0x400000, 0x4b40ff9f, 2, 6 )
+
+	REGION( 0x48000, CPU2, 0 )
+	ROM( 0, xvsplus.01, 0x00000, 0x08000, 0xdfcaf174 )
+	ROM( 1,         0x10000, 0x18000, 0x00000000 )
+	ROM( 0, xvs.02, 0x28000, 0x20000, 0x101bdee9 )
+
+	REGION( 0x400000, SOUND1, 0 )
+	ROM( 2, xvs.11m, 0x000000, 0x200000, 0x9cadcdbc )
+	ROM( 2, xvs.12m, 0x200000, 0x200000, 0x7b11e460 )
+END
+
 FILENAME( xmvsfr1, xmvsf, 0, 1, 0, 0 )
 	REGION( 0x380000, CPU1, 0 )
 	ROM( 0, xvse.03d, 0x000000, 0x80000, 0x5ae5bd3b )
