@@ -182,7 +182,7 @@ static int test_metadata(const char *source_dir, const char *scratch_dir)
         size_t count;
     } cases[] = {
         {"cps1", HOST_CORE_CPS1, 138},
-        {"cps2", HOST_CORE_CPS2, 286},
+        {"cps2", HOST_CORE_CPS2, 287},
         {"mvs", HOST_CORE_MVS, 305},
         {"ncdz", HOST_CORE_NCDZ, 97},
     };
@@ -329,14 +329,14 @@ static int test_rominfo(const char *source_dir, const char *scratch_dir)
     CHECK(path_join(source_path, sizeof(source_path), source_dir, "resources/cps2/rominfo.cps2"));
     CHECK(host_rominfo_load(source_path, &rominfo, error, sizeof(error)));
     CHECK(host_rominfo_validate_parents(&rominfo, "cps2", error, sizeof(error)));
-    CHECK(rominfo.game_count == 286);
+    CHECK(rominfo.game_count == 287);
     for (i = 0; i < rominfo.game_count; ++i) {
         size_t j;
         regions += rominfo.games[i].region_count;
         for (j = 0; j < rominfo.games[i].region_count; ++j)
             roms += rominfo.games[i].regions[j].rom_count;
     }
-    CHECK(regions == 1387 && roms == 5382);
+    CHECK(regions == 1392 && roms == 5402);
     game = host_rominfo_find(&rominfo, "ssf2");
     CHECK(game != NULL && strcmp(game->parent, "cps2") == 0
         && game->machine == 0 && game->input == 1 && game->init == 0 && game->rotation == 0);
@@ -421,17 +421,17 @@ static int test_game_database(const char *source_dir, const char *scratch_dir)
     CHECK(load_core_metadata(source_dir, "cps2", HOST_CORE_CPS2, 1,
         &metadata, &rominfo, error, sizeof(error)));
     CHECK(host_game_database_build(&metadata, &rominfo, &first, &stats, error, sizeof(error)));
-    CHECK(stats.games == 286 && stats.regions == 1387 && stats.roms == 5382);
+    CHECK(stats.games == 287 && stats.regions == 1392 && stats.roms == 5402);
     CHECK(host_game_database_build(&metadata, &rominfo, &second, &stats, error, sizeof(error)));
     CHECK(buffer_equal(&first, &second));
-    CHECK(first.size == 215482u);
+    CHECK(first.size == 216366u);
     CHECK(memcmp(first.data, "NJGD", 4) == 0);
     CHECK(host_read_le16(first.data + 4) == 1 && host_read_le16(first.data + 6) == HOST_CORE_CPS2);
     CHECK(host_read_le16(first.data + 8) == 64 && host_read_le16(first.data + 10) == 40);
     CHECK(host_read_le16(first.data + 12) == 16 && host_read_le16(first.data + 14) == 20);
     CHECK(host_read_le16(first.data + 16) == 16);
-    CHECK(host_read_le32(first.data + 20) == 286 && host_read_le32(first.data + 24) == 1387
-        && host_read_le32(first.data + 28) == 5382);
+    CHECK(host_read_le32(first.data + 20) == 287 && host_read_le32(first.data + 24) == 1392
+        && host_read_le32(first.data + 28) == 5402);
     CHECK(host_read_le32(first.data + 60) == first.size);
     CHECK(host_crc32(first.data + 64, first.size - 64) == host_read_le32(first.data + 56));
     CHECK(path_join(rominfo_path, sizeof(rominfo_path), source_dir, "resources/cps2/rominfo.cps2"));
