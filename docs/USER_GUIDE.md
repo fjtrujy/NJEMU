@@ -11,10 +11,11 @@ This guide contains the detailed usage, controls, ROM setup, compatibility, and 
 | O (Circle) | OK / Confirm |
 | X (Cross) | Cancel |
 | SELECT | Help (press in any menu except game screen) |
-| SELECT + START | Emulator menu (during gameplay) |
+| L1 + R1 | Emulator menu during Neo Geo CD gameplay on PS2 |
+| SELECT + START | Emulator menu on all other cores and platforms |
 | R Trigger | BIOS menu (MVS file browser) |
 
-> **Menu shortcut:** press START+SELECT during gameplay to open the emulator menu on every platform.
+> On PS2, Neo Geo CD games keep START and SELECT for in-game actions such as starting, inserting credits and pausing.
 
 ### Video Sync and Frame Limit
 
@@ -207,7 +208,7 @@ legacy `RotateScreen` key: `0` maps to **Rotated Display**, `1` maps to
 
 | Action | Buttons |
 |--------|---------|
-| Open Menu | START + SELECT |
+| Open Menu | L1 + R1 for Neo Geo CD on PS2, START + SELECT otherwise |
 | PSP system exit dialog | HOME |
 | Service Switch | L + R + SELECT |
 | 1P & 2P Start | L + R + START |

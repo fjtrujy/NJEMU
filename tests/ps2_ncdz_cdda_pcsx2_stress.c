@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include "common/emulator_runtime.h"
-#include "ncdz/cdda.h"
+#include "ncdz/cdda_menu.h"
 #include "common/mp3.h"
 
 void __real_update_screen(void);
@@ -39,8 +39,20 @@ void __wrap_update_screen(void)
         fflush(stdout);
     } else if (frames % 300 == 65) {
         cdda_pause();
+        cdda_menu_pause();
+        cdda_menu_return();
+        if (cdda_playing != CDDA_PAUSE || mp3_get_status() != MP3_PAUSE)
+            printf("[issue35] lost game pause at frame %u\n", frames);
     } else if (frames % 300 == 75) {
         cdda_resume();
+        if (mp3_get_status() != MP3_PLAY)
+            printf("[issue35] failed to resume at frame %u\n", frames);
+    } else if (frames % 300 == 95) {
+        cdda_menu_pause();
+    } else if (frames % 300 == 105) {
+        cdda_menu_return();
+        if (mp3_get_status() != MP3_PLAY)
+            printf("[issue35] failed menu return at frame %u\n", frames);
     }
 
     if (frames == 7200) {

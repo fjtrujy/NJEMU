@@ -31,7 +31,8 @@ typedef struct audio_driver
 	 * feeding silent buffers so queued backends can drain stale audio safely. */
 	void (*setPaused)(void *data, bool paused);
 	/* Optional cancellation hook for a blocking panned-output producer.
-	 * Called before joining a stopped MP3 decoder; must wake any output wait. */
+	 * Enables cooperative decoder pause. Drop queued samples and wake any
+	 * writer. Stop may repeat cancellation until the decoder is idle. */
 	void (*cancelPannedOutput)(void *data);
 } audio_driver_t;
 

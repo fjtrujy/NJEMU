@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <stdint.h>
 #include <stdarg.h>
@@ -14,6 +17,7 @@ static void fake_cancel(void *audio);
 /* Include the real decoder implementation to exercise its static lifecycle
  * state without introducing test-only production entry points. */
 #include "../src/common/mp3.c"
+#include "ncdz/cdda_menu.h"
 
 volatile int Sleep;
 volatile int cdda_playing;
@@ -48,6 +52,14 @@ static int wakeup_count;
 static int resume_count;
 static int cancel_count;
 static int unblock_on_wakeup;
+static int cancel_needed;
+
+void cdda_stop(void)
+{
+	cdda_playing = CDDA_STOP;
+	if (option_mp3_enable)
+		mp3_stop();
+}
 
 static void fake_wakeup(void *thread)
 {
@@ -67,7 +79,7 @@ static void fake_cancel(void *audio)
 {
 	assert(audio == (void *)(uintptr_t)2);
 	cancel_count++;
-	if (!unblock_on_wakeup)
+	if (mp3_status == MP3_STOP && !unblock_on_wakeup && cancel_count >= cancel_needed)
 		mp3_running = 0;
 }
 
@@ -92,6 +104,8 @@ static void prepare(int status, int wake_resolves)
 	wakeup_count = 0;
 	resume_count = 0;
 	cancel_count = 0;
+	cancel_needed = 1;
+	mp3_newfile = 0;
 	unblock_on_wakeup = wake_resolves;
 }
 
@@ -118,8 +132,65 @@ static void test_stop_paused_thread(void)
 	prepare(MP3_PAUSE, 0);
 	mp3_stop();
 	assert(mp3_status == MP3_STOP && mp3_running == 0);
-	assert(resume_count == 1 && wakeup_count == 1);
+	assert(resume_count == 0 && wakeup_count == 1);
 	assert(cancel_count == 2);
+
+	/* Other backends still suspend the worker and need a real resume. */
+	prepare(MP3_PAUSE, 1);
+	mock_audio.cancelPannedOutput = NULL;
+	mp3_stop();
+	assert(resume_count == 1 && wakeup_count == 1);
+	mock_audio.cancelPannedOutput = fake_cancel;
+}
+
+static void test_late_block_and_pending_stop(void)
+{
+	prepare(MP3_PLAY, 0);
+	/* Model a writer that starts waiting after the initial cancel. */
+	cancel_needed = 2;
+	mp3_stop();
+	assert(cancel_count == 3 && !mp3_running);
+
+	prepare(MP3_SEEK, 0);
+	mp3_running = 0;
+	mp3_newfile = 1;
+	mp3_fd = open("/dev/null", O_RDONLY);
+	assert(mp3_fd >= 0);
+	mp3_stop();
+	assert(!mp3_newfile && mp3_fd == -1);
+}
+
+static void test_menu_pause_ownership(void)
+{
+	prepare(MP3_PLAY, 0);
+	option_mp3_enable = 1;
+	cdda_playing = CDDA_PLAY;
+	cdda_menu_pause();
+	assert(mp3_status == MP3_PAUSE && cancel_count == 1);
+	cdda_menu_return();
+	assert(mp3_status == MP3_PLAY && cdda_playing == CDDA_PLAY);
+
+	/* The game's own pause survives a menu round trip. */
+	cdda_playing = CDDA_PAUSE;
+	mp3_pause(1);
+	cdda_menu_pause();
+	cdda_menu_return();
+	assert(cdda_playing == CDDA_PAUSE && mp3_status == MP3_PAUSE);
+	assert(cancel_count == 2 && mp3_running);
+	mp3_pause(0);
+	assert(mp3_status == MP3_PLAY);
+
+	/* A play request can still be queued when the menu opens. */
+	mp3_running = 0;
+	mp3_newfile = 1;
+	cdda_playing = CDDA_PLAY;
+	cdda_menu_pause();
+	assert(mp3_status == MP3_PAUSE);
+	cdda_menu_return();
+	assert(mp3_status == MP3_PLAY && mp3_newfile);
+	cdda_playing = CDDA_STOP;
+	cdda_menu_return();
+	assert(mp3_status == MP3_STOP && !mp3_newfile);
 }
 
 static void test_stop_while_menu_sleeping(void)
@@ -157,6 +228,8 @@ static void test_empty_read_stops_decoder(void)
 
 int main(void)
 {
+	test_menu_pause_ownership();
+	test_late_block_and_pending_stop();
 	test_stop_blocked_output();
 	test_stop_sleeping_seek();
 	test_stop_paused_thread();

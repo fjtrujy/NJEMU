@@ -173,8 +173,14 @@ bool pad_pressed(uint32_t code)
 
 bool pad_menu_combo_pressed(uint32_t buttons)
 {
-	bool down = (buttons & PLATFORM_PAD_START) &&
-		(buttons & PLATFORM_PAD_SELECT);
+#if defined(PS2) && defined(BUILD_NCDZ)
+	/* Either Start or Select can pause a CD game before the second
+	 * button arrives. Keep both out of the PS2 NCDZ menu shortcut. */
+	const uint32_t combo = PLATFORM_PAD_L | PLATFORM_PAD_R;
+#else
+	const uint32_t combo = PLATFORM_PAD_START | PLATFORM_PAD_SELECT;
+#endif
+	bool down = (buttons & combo) == combo;
 	bool pressed = down && !menu_combo_down;
 
 	menu_combo_down = down;

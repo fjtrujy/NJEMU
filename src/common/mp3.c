@@ -41,7 +41,7 @@ static void *mp3_thread;
 static uint8_t mp3_out[2][MP3_BUFFER_SIZE];
 static uint8_t mp3_in[(2 * MP3_BUFFER_SIZE) + MAD_BUFFER_GUARD];
 
-static int mp3_newfile;
+static volatile int mp3_newfile;
 static int mp3_fsize;
 static int mp3_filepos;
 static int mp3_volume;
@@ -159,6 +159,13 @@ static void MP3Update(void)
 
 	while (mp3_active && mp3_status != MP3_STOP)
 	{
+		/* On PS2 a suspended decoder could own the filesystem lock
+		 * needed by the menu or the next load. Park between frames. */
+		if (mp3_status == MP3_PAUSE)
+		{
+			usleep(1000);
+			continue;
+		}
 		if (Stream.buffer == NULL || Stream.error == MAD_ERROR_BUFLEN)
 		{
 			uint32_t ReadSize, Remaining;
@@ -263,7 +270,8 @@ static void MP3Update(void)
 
 				if (OutputPtr == OutputEnd)
 				{
-					audio_driver->outputPannedBlocking(mp3_handle, mp3_volume, mp3_volume, mp3_out[flip], MP3_BUFFER_SIZE);
+					if (mp3_status == MP3_PLAY)
+						audio_driver->outputPannedBlocking(mp3_handle, mp3_volume, mp3_volume, mp3_out[flip], MP3_BUFFER_SIZE);
 					flip ^= 1;
 					OutputPtr = (int16_t *)mp3_out[flip];
 					OutputEnd = (int16_t *)(mp3_out[flip] + MP3_BUFFER_SIZE);
@@ -305,14 +313,14 @@ static int32_t MP3Thread(uint32_t args, void *argp)
 	{
 		thread_driver->sleepThread(mp3_thread);
 
+		/* Publish ownership before consuming the pending request. */
+		mp3_running = 1;
 		if (mp3_newfile)
 		{
 			mp3_newfile = 0;
-
-			mp3_running = 1;
 			MP3Update();
-			mp3_running = 0;
 		}
+		mp3_running = 0;
 	}
 
 	return 0;
@@ -446,14 +454,28 @@ void mp3_stop(void)
 		int was_paused = mp3_status == MP3_PAUSE;
 		mp3_volume = 0;
 		mp3_status = MP3_STOP;
-		if (was_paused)
+		mp3_newfile = 0;
+		if (was_paused && !audio_driver->cancelPannedOutput)
 			thread_driver->resumeThread(mp3_thread);
 		/* Also wake MP3_SLEEP (used by save-state seeking), which can
 		 * otherwise leave mp3_running set indefinitely. */
 		thread_driver->wakeupThread(mp3_thread);
 		if (audio_driver->cancelPannedOutput)
 			audio_driver->cancelPannedOutput(mp3_handle);
-		while (mp3_running) usleep(1);
+		while (mp3_running)
+		{
+			/* The producer can enter its blocking write after the first
+			 * cancellation, when loading has already stopped the mixer. */
+			usleep(1000);
+			if (mp3_running && audio_driver->cancelPannedOutput)
+				audio_driver->cancelPannedOutput(mp3_handle);
+		}
+		/* A cancelled request may never have reached MP3Update. */
+		if (mp3_fd >= 0)
+		{
+			close(mp3_fd);
+			mp3_fd = -1;
+		}
 		/* A producer entering output just after cancellation may have
 		 * queued its last decoded block; do not carry it to the next track. */
 		if (audio_driver->cancelPannedOutput)
@@ -473,13 +495,18 @@ void mp3_pause(int pause)
 {
 	if (mp3_thread)
 	{
-		if (mp3_running)
+		if (mp3_running || (mp3_newfile && audio_driver->cancelPannedOutput))
 		{
 			if (pause)
 			{
 				if (mp3_status == MP3_PLAY)
 				{
 					mp3_status = MP3_PAUSE;
+					if (audio_driver->cancelPannedOutput)
+					{
+						audio_driver->cancelPannedOutput(mp3_handle);
+						return;
+					}
 					thread_driver->suspendThread(mp3_thread);
 					memset(mp3_out[0], 0, MP3_BUFFER_SIZE);
 					memset(mp3_out[1], 0, MP3_BUFFER_SIZE);
@@ -491,7 +518,8 @@ void mp3_pause(int pause)
 				if (mp3_status == MP3_PAUSE)
 				{
 					mp3_status = MP3_PLAY;
-					thread_driver->resumeThread(mp3_thread);
+					if (!audio_driver->cancelPannedOutput)
+						thread_driver->resumeThread(mp3_thread);
 				}
 				else if (mp3_status == MP3_SLEEP)
 				{
