@@ -33,10 +33,12 @@ Place the BIOS file in the `roms/` directory:
 
 **Supported BIOS options:**
 - Standard MVS/AES BIOS
-- UniBIOS 1.0 - 3.0 (recommended for region/mode switching)
+- UniBIOS 1.0–3.3
 - NeoGit BIOS
 
-> **Important:** Configure BIOS settings in the file browser (press START) **before** launching a game.
+In the MVS file browser, press **R** (**R1** on PS2) to select a BIOS before launching a game. **Back up the `nvram/` folder before changing BIOS images.** Switching images clears the saved NVRAM files.
+
+With **UniBIOS 3.0–3.3**, open **Emulation** during a game (**Start + Select** on PS2). Set **Machine Region** to Japan, USA or Europe and **Machine Mode** to Console (AES) or Arcade (MVS). Confirm the restart. Each setting is saved per game. Choose **Default** to use the BIOS's own saved choice for that setting.
 
 ### ROMs
 Place your ROM ZIP files in the `roms/` directory. ROMs must be in **MAME format**.
@@ -92,7 +94,7 @@ Place cheat INI files in the `cheats/` directory. Files must be named after the 
 
 **Region/mode switching doesn't work**
 - Some games have protection against region changes
-- Use UniBIOS for reliable region/mode switching
+- Use UniBIOS 3.0–3.3 for the in-game controls. Older versions do not support these overrides.
 
 ## Legal Notice
 

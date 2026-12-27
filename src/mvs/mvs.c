@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include "mvs.h"
+#include "unibios.h"
 #ifdef ADHOC
 #include "common/adhoc.h"
 #include "common/adhoc_transport.h"
@@ -80,6 +81,8 @@ bool neogeo_sound_state_resume(void)
 int neogeo_bios;
 int neogeo_region;
 int neogeo_save_sound_flag;
+
+static unibios_override_t bios_override;
 
 layer_texture_info_t emu_layer_textures[] =
 {
@@ -156,6 +159,10 @@ static int neogeo_init(void)
 			byte_swap_pairs_in_place((uint8_t *)neogeo_sram16, 0x2000);
 		}
 	}
+
+	bios_override.mask = 0;
+	if (mvs_uses_unibios3())
+		bios_override = unibios3_apply(neogeo_sram16, neogeo_region, neogeo_machine_mode);
 
 	neogeo_driver_init();
 	neogeo_video_init();
@@ -257,6 +264,8 @@ static void neogeo_exit(void)
 		if (!path_format(path, sizeof(path), "%snvram/%s.nv", launchDir, game_name)) return;
 		if ((fd = open(path, O_WRONLY|O_CREAT, 0777)) >= 0)
 		{
+			if (mvs_uses_unibios3())
+				unibios3_restore(neogeo_sram16, bios_override);
 			byte_swap_pairs_in_place((uint8_t *)neogeo_sram16, 0x2000);
 			{ ssize_t io_result = write(fd, neogeo_sram16, 0x2000); (void)io_result; }
 			close(fd);

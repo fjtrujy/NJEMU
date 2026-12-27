@@ -15,6 +15,7 @@
 #include <strings.h>
 #include <unistd.h>
 #include "mvs.h"
+#include "unibios.h"
 #ifdef ADHOC
 #include "common/adhoc.h"
 #endif
@@ -1214,6 +1215,15 @@ static int load_rom_sound2(void)
 /*--------------------------------------------------------
 	USER1 (M68000 BIOS ROM)
 --------------------------------------------------------*/
+
+/* Some cartridges and PCBs supply a private BIOS regardless of the
+ * selection in the browser. Do not interpret their SRAM as UniBIOS. */
+int mvs_uses_unibios3(void)
+{
+	return !num_usr1rom && machine_init_type != INIT_ms5pcb &&
+		machine_init_type != INIT_svcpcb && machine_init_type != INIT_kf2k3pcb &&
+		machine_init_type != INIT_jockeygp && unibios3_supported(neogeo_bios);
+}
 
 static int load_rom_user1(int reload)
 {

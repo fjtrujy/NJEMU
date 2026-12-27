@@ -396,17 +396,20 @@ sources and included in cartridge-core build/install packages as:
 
 Place the BIOS file as `neogeo.zip` in the `roms/` folder. Supported BIOS options include:
 - Standard MVS/AES BIOS
-- UniBIOS 1.0 - 3.0
+- UniBIOS 1.0–3.3
 - NeoGit BIOS
 
-> **Important:** Configure BIOS settings in the file browser (press START) **before** launching a game.
+In the MVS file browser, press **R** (**R1** on PS2) to select a BIOS before launching a game. **Back up the `nvram/` folder before changing BIOS images.** Switching images clears the saved NVRAM files.
 
 #### Region/Machine Mode
 
-You can change Region and Machine Mode in the game settings menu, but:
-- Some later games have protection that prevents this from working
-- Running MVS games with AES BIOS may trigger protection
-- For reliable region changes, use **UniBIOS**
+With **UniBIOS 3.0–3.3**, open **Emulation** during a game (**Start + Select** on PS2). Set **Machine Region** to Japan, USA or Europe and **Machine Mode** to Console (AES) or Arcade (MVS). Confirm the restart. Each setting is saved per game. Choose **Default** to use the BIOS's own saved choice for that setting.
+
+Compatibility depends on the game and BIOS.
+
+- Some later games have protection that prevents this from working.
+- Running MVS games with AES BIOS may trigger protection.
+- The NJEMU controls stay disabled for older UniBIOS versions and games with a dedicated BIOS.
 
 #### Memory Card
 
