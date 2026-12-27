@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include "mvs/memintrf.h"
 #include "mvs/processed_assets.h"
@@ -126,6 +127,92 @@ size_t mvs_processed_asset_zip_read(int type, const char *name, void *buf, size_
     return bytes;
 }
 
+
+#if USE_CACHE
+/* ROMCNV stores the entire V-ROM in one deflate stream. The YM2610 needs
+ * random reads, so expand it once alongside the ZIP, using bounded RAM.
+ * Include the source CRC in the name so a reconversion invalidates it. */
+static int open_zip_vrom(zip_archive_t *archive, const char *path, size_t size)
+{
+    zip_entry_t entry = {0};
+    uint8_t *buffer;
+    size_t remaining = size;
+    int fd = open(path, O_RDONLY);
+    bool ok;
+
+    if (fd >= 0)
+    {
+        if (lseek(fd, 0, SEEK_END) == (off_t)size && lseek(fd, 0, SEEK_SET) == 0)
+            return fd;
+        close(fd);
+    }
+
+    buffer = malloc(64 * 1024);
+    if (!buffer)
+        return -1;
+    if (!zip_entry_open(archive, "vrom", &entry))
+    {
+        free(buffer);
+        return -1;
+    }
+
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    while (fd >= 0 && remaining)
+    {
+        size_t chunk = remaining < 64 * 1024 ? remaining : 64 * 1024;
+        if (zip_entry_read(&entry, buffer, chunk) != chunk)
+            break;
+        /* Never publish a full-length file before miniz verifies the CRC.
+         * Some console filesystems do not support atomic rename. */
+        if (chunk == remaining && !zip_entry_close(&entry))
+            break;
+        if (write(fd, buffer, chunk) != (ssize_t)chunk)
+            break;
+        remaining -= chunk;
+    }
+    zip_entry_close(&entry);
+    free(buffer);
+    if (fd < 0)
+        return -1;
+    ok = close(fd) == 0 && remaining == 0;
+    if (!ok)
+    {
+        remove(path);
+        return -1;
+    }
+    return open(path, O_RDONLY);
+}
+
+int mvs_processed_zip_vrom_open(char *path, size_t capacity, size_t size)
+{
+    const char *root = mvs_processed_asset_root();
+    const char *names[] = { parent_name, game_name };
+    zip_entry_info_t info;
+
+    if (!size)
+        return -1;
+    for (int i = use_parent_vrom && parent_name[0] ? 0 : 1; i < 2; ++i)
+    {
+        zip_archive_t archive = {0};
+        int fd = -1;
+        if (!path_format(path, capacity, "%s/%s_cache.zip", root, names[i]) ||
+            !zip_archive_open(&archive, path))
+            continue;
+        if (!zip_archive_stat(&archive, "vrom", &info))
+        {
+            zip_archive_close(&archive);
+            continue;
+        }
+        if (info.size == size &&
+            path_format(path, capacity, "%s/%s_cache.%08x.vrom", root,
+                names[i], (unsigned)info.crc32))
+            fd = open_zip_vrom(&archive, path, size);
+        zip_archive_close(&archive);
+        return fd;
+    }
+    return -1;
+}
+#endif
 
 static bool processed_asset_read_exact_fd(int fd, void *dst, size_t size)
 {

@@ -9,7 +9,8 @@ MVS/
 ├── MVS.elf / EBOOT.PBP    # Executable
 ├── roms/                   # Place your ROM files here
 │   └── neogeo.zip          # BIOS file (REQUIRED)
-├── cache/                  # Cache files (required for large games)
+├── processed/              # ROMCNV output for large or encrypted games
+├── cache/                  # Legacy location for streaming builds
 ├── cheats/                 # Cheat files (optional)
 ├── nvram/                  # NVRAM saves (created at runtime)
 ├── memcard/                # Memory card saves (created at runtime)
@@ -53,7 +54,15 @@ Many MVS games have graphics data larger than available RAM. These games require
 Generate cache files using the web-based ROM converter:
 - **https://fjtrujy.github.io/NJEMU/**
 
-Place the generated cache folder in the `cache/` directory.
+Place the generated `<game>_cache/` folder or `<game>_cache.zip` in `processed/`.
+For PS2, choose **Folder** in ROMCNV for the fastest startup. Keep the
+`vrom` file with the other generated files.
+
+When a game needs to stream sound from a ZIP, NJEMU extracts the audio
+once to `<game>_cache.<crc>.vrom` beside the archive. For SVC Chaos, leave
+16 MiB free and make sure the directory is writable. You can delete this
+file while NJEMU is closed. It will be recreated on the next launch with
+sound enabled. On read-only media, use the Folder format instead.
 
 > **Note:** Games shown in **gray** in the file browser cannot run without cache files.
 
@@ -70,7 +79,7 @@ Place cheat INI files in the `cheats/` directory. Files must be named after the 
 
 **Game appears gray / won't run**
 - Game requires cache files - generate at https://fjtrujy.github.io/NJEMU/
-- Place cache folder in the `cache/` directory
+- Place the generated folder or ZIP in `processed/`
 
 **"ROM not found"**
 - Verify the ROM set appears in `gamelist_mvs.txt`
