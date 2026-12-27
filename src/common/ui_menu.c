@@ -40,7 +40,7 @@
 #include "sound/sndintrf.h"
 #if (EMU_SYSTEM == NCDZ)
 #include "common/mp3.h"
-#include "ncdz/cdda.h"
+#include "ncdz/cdda_menu.h"
 #endif
 #include <stdio.h>
 #include <fcntl.h>
@@ -1870,7 +1870,7 @@ void showmenu(void)
 #endif
 
 #if (EMU_SYSTEM == NCDZ)
-	if (cdda_playing == CDDA_PLAY) mp3_pause(1);
+	cdda_menu_pause();
 #endif
 	sound_mute(1);
 #if USE_CACHE
@@ -2103,11 +2103,7 @@ void showmenu(void)
 		sound_thread_set_volume();
 #if (EMU_SYSTEM == NCDZ)
 		mp3_set_volume();
-
-		if (option_mp3_enable && cdda_playing == CDDA_PLAY)
-			mp3_pause(0);
-		else
-			cdda_stop();
+		cdda_menu_return();
 #endif
 		sound_mute(0);
 	}
