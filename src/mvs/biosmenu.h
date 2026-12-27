@@ -55,6 +55,7 @@ extern const uint32_t lorom_crc;
 
 extern const uint32_t bios_patch_address[BIOS_MAX];
 
+int mvs_uses_unibios3(void);
 void bios_select(int flag);
 
 #endif /* MVS_BIOS_MENU_H */

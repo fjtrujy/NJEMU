@@ -54,7 +54,7 @@ static gamecfg2_t gamecfg_mvs[] =
 	||	machine_init_type == INIT_svcpcb
 	||	machine_init_type == INIT_kf2k3pcb
 	||	machine_init_type == INIT_jockeygp
-	||	neogeo_bios >= NEOGEO_GIT)
+	||	(neogeo_bios >= NEOGEO_GIT && !mvs_uses_unibios3()))
 	{
 		gamecfg[0].enable = 0;
 		gamecfg[1].enable = 0;

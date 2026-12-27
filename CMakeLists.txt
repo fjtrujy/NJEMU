@@ -2114,6 +2114,10 @@ if(BUILD_TESTING AND PLATFORM STREQUAL "DESKTOP")
     )
     add_test(NAME ps2_audio_submit_tests COMMAND ps2_audio_submit_tests)
 
+    add_executable(mvs_unibios_tests tests/mvs_unibios_tests.c)
+    target_include_directories(mvs_unibios_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    add_test(NAME mvs_unibios_tests COMMAND mvs_unibios_tests)
+
     add_executable(mvs_native_word_access_tests
         tests/mvs_native_word_access_tests.c
     )

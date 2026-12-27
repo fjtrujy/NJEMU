@@ -7,6 +7,7 @@
 ******************************************************************************/
 
 #include "mvs.h"
+#include "unibios.h"
 #ifdef ADHOC
 #include "common/adhoc.h"
 #endif
@@ -178,11 +179,14 @@ void check_input_mode(void)
 	if (neogeo_ngh == NGH_irrmaze)
 		return;
 
+	if (mvs_uses_unibios3())
+	{
+		neogeo_input_mode = (unibios3_settings(neogeo_sram16) & UNI3_MVS) ? INPUT_MVS : INPUT_AES;
+		return;
+	}
+
 	switch (neogeo_bios)
 	{
-	case UNI_V32:
-	case UNI_V31:
-	case UNI_V30:
 	case UNI_V23:
 	case UNI_V22:
 	case UNI_V21:
