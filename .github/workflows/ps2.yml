@@ -130,7 +130,7 @@ jobs:
       uses: actions/checkout@v7
       with:
         repository: fjtrujy/ps2_drivers
-        ref: c7bcd1669c178fa0d527e5c9d371bf9a94aee291 # 2.1.0
+        ref: feature/mmce-boot
         path: .ci-deps/ps2_drivers
         persist-credentials: false
 
