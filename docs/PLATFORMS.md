@@ -32,6 +32,8 @@ NJEMU builds the same four emulator cores for PSP, PlayStation 2, PlayStation Vi
 - CPS2 and MVS compile streaming-cache support by default.
 - Accelerated cache I/O is available for supported cached configurations.
 - Output modes include 240p, 480i, and 480p, with global runtime configuration after startup.
+- **Screen filter** defaults to **Off** (nearest sampling) in all three modes. Choose **Bilinear** for smoother motion at fractional scales. The global setting is saved as `VideoFilter` (0 or 1). Unscaled copies stay sharp.
+- For even scrolling in 240p, choose **Native Pixels (1:1)** in the game's display settings. Standard horizontal CPS games use 384×224. MVS and Neo Geo CD center 304×224 in a 320×224 framebuffer. Original Ratio preserves the intended aspect but can produce uneven pixel widths while scrolling. Rotated or widescreen games may still require scaling.
 - The normal build uses the embedded driver-image path. The external-IRX-image path remains a developer/validation variant rather than the recommended distribution.
 
 ## PlayStation Vita

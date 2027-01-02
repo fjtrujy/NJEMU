@@ -218,6 +218,23 @@ static void test_neogeo_240p_display_aspect(void)
 	assert(height == 224);
 }
 
+static void test_neogeo_native_scanout(void)
+{
+	void (*saved)(void *, int, int, int *, int *, int *, int *) =
+		test_video_driver.getPresentationViewport;
+	test_video_driver.getPresentationViewport = NULL;
+	test_output_width = 320;
+	test_output_height = 224;
+	video_set_pixel_aspect_ratio(1, 1);
+	RECT rect = display_mode_presentation_rect_aspect(
+		DISPLAY_MODE_NATIVE_PIXELS, 304, 224, 4, 3);
+	assert(rect.left == 8 && rect.right == 312);
+	assert(rect.top == 0 && rect.bottom == 224);
+	test_video_driver.getPresentationViewport = saved;
+	test_output_width = 704;
+	test_output_height = 480;
+}
+
 static void test_cps_vertical_240p_display_aspect(void)
 {
 	int width;
@@ -456,6 +473,7 @@ int main(void)
 	test_non_square_pixel_display_mode();
 	test_cps1_240p_display_modes();
 	test_neogeo_240p_display_aspect();
+	test_neogeo_native_scanout();
 	test_cps_vertical_240p_display_aspect();
 	test_cps1_240p_presentation_rect();
 	test_cps1_ps2_480i_480p_presentation_rects();

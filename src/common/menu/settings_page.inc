@@ -101,7 +101,11 @@ static const char *menu_setting_text(const menu_setting_row_t *row,
         return video_backend_choice_at(value).name;
     case SETTING_VIDEO_FILTER: {
         static const char *const filters[VIDEO_FILTER_COUNT] = {
+#ifdef PS2
+            [VIDEO_FILTER_BILINEAR] = "Bilinear"
+#else
             NULL, "CRT", "CRT Bleeding", "CRT Bleeding Flat"
+#endif
         };
         return value == VIDEO_FILTER_NONE ? TEXT(OFF) : filters[value];
     }
