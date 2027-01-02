@@ -20,7 +20,7 @@
 #include "common/runtime_paths.h"
 #include "common/path_utils.h"
 #include "common/ui_text_driver.h"
-#if defined(PS2) && (EMU_SYSTEM == CPS1 || EMU_SYSTEM == CPS2)
+#ifdef PS2
 #if defined(GUI)
 #include "common/ui_menu.h"
 #else
@@ -648,7 +648,7 @@ void load_gamecfg(const char *name)
 	int i;
 	char path[PATH_MAX];
 	cfg_type *gamecfg;
-#if defined(PS2) && (EMU_SYSTEM == CPS1 || EMU_SYSTEM == CPS2)
+#ifdef PS2
 	int previous_display_mode = option_display_mode;
 #endif
 
@@ -697,7 +697,7 @@ void load_gamecfg(const char *name)
 			save_gamecfg(name);
 	}
 	emu_test_apply_fast();
-#if defined(PS2) && (EMU_SYSTEM == CPS1 || EMU_SYSTEM == CPS2)
+#ifdef PS2
 #if defined(GUI)
 	(void)ui_sync_ps2_native_scanout(previous_display_mode);
 #else

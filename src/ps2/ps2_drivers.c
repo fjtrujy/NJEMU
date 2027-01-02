@@ -1,4 +1,5 @@
 #include "common/audio_driver.h"
+#include "common/emulator_options.h"
 #include "common/cache_storage_driver.h"
 #include "common/input_driver.h"
 #include "common/platform_driver.h"
@@ -28,7 +29,7 @@ ticker_driver_t *const ticker_driver = &ticker_ps2;
 video_driver_t *video_driver = &video_ps2;
 
 int video_backend_choice_count(void) { return 1; }
-int video_filter_count(void) { return 1; }
+int video_filter_count(void) { return VIDEO_FILTER_COUNT; }
 video_backend_choice_t video_backend_choice_at(int index)
 {
     return index == 0 ? (video_backend_choice_t){ 1, "PS2 GS" }

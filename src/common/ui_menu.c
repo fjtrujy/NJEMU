@@ -21,9 +21,7 @@
 #include "common/emulator_options.h"
 #ifdef PS2
 #include "common/display_mode.h"
-#if (EMU_SYSTEM == CPS1 || EMU_SYSTEM == CPS2)
 #include "ps2/ps2_native_240p_policy.h"
-#endif
 #endif
 #include "common/emulator_runtime.h"
 #include "common/input_driver.h"
@@ -275,17 +273,11 @@ static int menu_apply_live_video_output_mode(int previous_mode,
 
 static int menu_requires_native_ps2_scanout_switch(int previous_display_mode)
 {
-#if (EMU_SYSTEM == CPS1 || EMU_SYSTEM == CPS2)
 	return option_video_output_mode == VIDEO_OUTPUT_240P &&
 		(previous_display_mode == DISPLAY_MODE_NATIVE_PIXELS ||
 		 option_display_mode == DISPLAY_MODE_NATIVE_PIXELS);
-#else
-	(void)previous_display_mode;
-	return 0;
-#endif
 }
 
-#if (EMU_SYSTEM == CPS1 || EMU_SYSTEM == CPS2)
 int ui_sync_ps2_native_scanout(int previous_display_mode)
 {
 	int output_width = 0, output_height = 0;
@@ -299,8 +291,7 @@ int ui_sync_ps2_native_scanout(int previous_display_mode)
 		return 1;
 
 	video_driver->getOutputSize(video_data, &output_width, &output_height);
-	native_before = output_width == PS2_CPS_NATIVE_WIDTH &&
-		output_height == PS2_CPS_NATIVE_HEIGHT;
+	native_before = ps2_is_native_240p(output_width, output_height);
 	native_requested = option_display_mode == DISPLAY_MODE_NATIVE_PIXELS;
 	if (native_before == native_requested)
 		return 1;
@@ -326,8 +317,6 @@ int ui_sync_ps2_native_scanout(int previous_display_mode)
 	}
 	return 0;
 }
-#endif
-
 #endif
 
 /*------------------------------------------------------

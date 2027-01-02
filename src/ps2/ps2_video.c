@@ -145,26 +145,17 @@ static const ps2_output_mode_t *ps2_output_mode_at(int index)
 	return &ps2_output_modes[ps2_sanitize_output_mode(index)];
 }
 
-#if (EMU_SYSTEM == CPS1 || EMU_SYSTEM == CPS2)
-/* A native 384x224 GS scanout avoids fractional source-pixel stretching.
- * 5:6 derives from the 704-wide NTSC raster's 10:22 pixel aspect. */
-static const ps2_output_mode_t ps2_cps_native_240p_mode = {
-	GS_MODE_NTSC, PS2_CPS_NATIVE_WIDTH, PS2_CPS_NATIVE_HEIGHT,
-	GS_NONINTERLACED, GS_FRAME, 5, 6
+/* Scale the 704-wide raster's 10:22 pixel aspect to the native width. */
+static const ps2_output_mode_t ps2_native_240p_mode = {
+	GS_MODE_NTSC, PS2_NATIVE_WIDTH, PS2_NATIVE_HEIGHT,
+	GS_NONINTERLACED, GS_FRAME, 320, PS2_NATIVE_WIDTH
 };
-#endif
 
 static const ps2_output_mode_t *ps2_output_mode_for_display(
 	int output_mode, int display_mode)
 {
-#if (EMU_SYSTEM == CPS1 || EMU_SYSTEM == CPS2)
-	if (ps2_use_native_cps_240p(1,
-		output_mode == VIDEO_OUTPUT_240P,
-		display_mode == DISPLAY_MODE_NATIVE_PIXELS))
-		return &ps2_cps_native_240p_mode;
-#else
-	(void)display_mode;
-#endif
+	if (output_mode == VIDEO_OUTPUT_240P && display_mode == DISPLAY_MODE_NATIVE_PIXELS)
+		return &ps2_native_240p_mode;
 	return ps2_output_mode_at(output_mode);
 }
 
@@ -1329,6 +1320,12 @@ static void ps2_startWorkFrame(void *data, uint32_t color) {
 	gsKit_set_test(ps2->gsGlobal, GS_ATEST_ON);
 }
 
+static int ps2_presentation_filter(int sw, int sh, int dw, int dh)
+{
+	return ps2_presentation_uses_bilinear(option_video_filter == VIDEO_FILTER_BILINEAR,
+		sw, sh, dw, dh) ? GS_FILTER_LINEAR : GS_FILTER_NEAREST;
+}
+
 static void ps2_transferWorkFrame(void *data, RECT *src_rect, RECT *dst_rect)
 {
 	ps2_video_t *ps2 = (ps2_video_t*)data;
@@ -1338,11 +1335,7 @@ static void ps2_transferWorkFrame(void *data, RECT *src_rect, RECT *dst_rect)
 	int src_height = src_rect->bottom - src_rect->top;
 	int dst_width = dst_rect->right - dst_rect->left;
 	int dst_height = dst_rect->bottom - dst_rect->top;
-	int output_is_240p = ps2->gsGlobal->Mode == GS_MODE_NTSC &&
-		ps2->gsGlobal->Interlace == GS_NONINTERLACED;
-	int filter = ps2_presentation_uses_nearest_filter(output_is_240p,
-		src_width, src_height, dst_width, dst_height) ?
-		GS_FILTER_NEAREST : GS_FILTER_LINEAR;
+	int filter = ps2_presentation_filter(src_width, src_height, dst_width, dst_height);
 
 	uint8_t textureVertexCount = 2;
 	GSPRIMUVPOINTFLAT textureVertex[textureVertexCount];
@@ -1358,9 +1351,6 @@ static void ps2_transferWorkFrame(void *data, RECT *src_rect, RECT *dst_rect)
 	ps2->gsGlobal->PrimAlphaEnable = GS_SETTING_OFF;
 
 	gsKit_renderToScreen(ps2->gsGlobal);
-	/* On 240p output, use sharp texel sampling even when the physical
-	 * non-square pixel aspect requires fractional horizontal scaling.
-	 * Other modes retain linear filtering for fractional presentation. */
 	gsKit_set_texfilter(ps2->gsGlobal, filter);
 	gskit_prim_list_sprite_texture_uv_flat_color2(ps2->gsGlobal, ps2->scrbitmap, ps2->vertexColor, textureVertexCount, textureVertex);
 	ps2->gsGlobal->PrimAlphaEnable = prev_alpha;
@@ -1598,7 +1588,7 @@ static void ps2_copyRectFlip(void *data, int srcIndex, int dstIndex, RECT *src_r
 	int sh = src_rect->bottom - src_rect->top;
 	int dh = dst_rect->bottom - dst_rect->top;
 
-	srcTex.Filter = (sw == dw && sh == dh) ? GS_FILTER_NEAREST : GS_FILTER_LINEAR;
+	srcTex.Filter = ps2_presentation_filter(sw, sh, dw, dh);
 
 	if (!ps2_setDestination(ps2, dstIndex))
 		return;
@@ -1641,7 +1631,9 @@ static void ps2_copyRectRotate(void *data, int srcIndex, int dstIndex, RECT *src
 	int dh = dst_rect->bottom - dst_rect->top;
 
 	/* The upright transform swaps the source width/height axes. */
-	srcTex.Filter = (sw == dh && sh == dw) ? GS_FILTER_NEAREST : GS_FILTER_LINEAR;
+	srcTex.Filter = dstIndex == COMMON_GRAPHIC_OBJECTS_DRAW_FRAME_BUFFER ?
+		ps2_presentation_filter(sh, sw, dw, dh) :
+		((sw == dh && sh == dw) ? GS_FILTER_NEAREST : GS_FILTER_LINEAR);
 
 	if (!ps2_setDestination(ps2, dstIndex))
 		return;
@@ -2074,8 +2066,7 @@ static int ps2_setOutputMode(void *data, int mode_index)
 	}
 
 	old_mode = ps2->output_mode;
-	old_native = ps2->gsGlobal->Width == PS2_CPS_NATIVE_WIDTH &&
-		ps2->gsGlobal->Height == PS2_CPS_NATIVE_HEIGHT &&
+	old_native = ps2_is_native_240p(ps2->gsGlobal->Width, ps2->gsGlobal->Height) &&
 		old_mode == VIDEO_OUTPUT_240P;
 	if (ps2_apply_output_mode(ps2, mode_index, option_display_mode))
 		return 1;

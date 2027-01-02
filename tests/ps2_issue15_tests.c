@@ -99,25 +99,31 @@ static void test_pad_command_does_not_change_controller_order(void)
     assert(!ps2_pad_presence_update(&port0_ready, true, false, true, false));
 }
 
-static void test_240p_filter_policy(void)
+static void test_presentation_filters(void)
 {
-    /* A 384x224 image stretched for 240p non-square output stays sharp. */
-    assert(ps2_presentation_uses_nearest_filter(1, 384, 224, 656, 224));
-    assert(ps2_presentation_uses_nearest_filter(1, 384, 224, 384, 224));
-    assert(ps2_presentation_uses_nearest_filter(0, 384, 224, 768, 448));
-    assert(!ps2_presentation_uses_nearest_filter(0, 384, 224, 656, 224));
-    assert(!ps2_presentation_uses_nearest_filter(0, 0, 224, 656, 224));
-    assert(!ps2_presentation_uses_nearest_filter(1, 384, 0, 656, 224));
+    /* CPS and Neo Geo in Original Ratio at 240p, 480i and 480p. */
+    const int widths[] = {384, 304};
+    const int outputs[][2] = {{657, 224}, {657, 448}, {704, 480}};
+    for (int i = 0; i < 2; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            int w = outputs[j][0], h = outputs[j][1];
+            assert(!ps2_presentation_uses_bilinear(0, widths[i], 224, w, h));
+            assert(ps2_presentation_uses_bilinear(1, widths[i], 224, w, h));
+        }
+        assert(!ps2_presentation_uses_bilinear(1, widths[i], 224, widths[i], 224));
+    }
+    assert(!ps2_presentation_uses_bilinear(0, 224, 384, 369, 224));
 }
 
-static void test_native_cps_progressive_output(void)
+static void test_native_progressive_output(void)
 {
+    assert(PS2_NATIVE_HEIGHT == 224);
     assert(PS2_CPS_NATIVE_WIDTH == 384);
-    assert(PS2_CPS_NATIVE_HEIGHT == 224);
-    assert(ps2_use_native_cps_240p(1, 1, 1));
-    assert(!ps2_use_native_cps_240p(1, 1, 0));
-    assert(!ps2_use_native_cps_240p(1, 0, 1));
-    assert(!ps2_use_native_cps_240p(0, 1, 1));
+    assert((PS2_NEOGEO_NATIVE_WIDTH - 304) / 2 == 8);
+    assert(PS2_NEOGEO_NATIVE_WIDTH % 64 == 0);
+    assert(ps2_is_native_240p(PS2_NATIVE_WIDTH, 224));
+    assert(!ps2_is_native_240p(704, 240));
+    assert(!ps2_is_native_240p(704, 480));
 }
 
 static void record_buttons(ps2_input_queue_t *queue, uint32_t buttons)
@@ -222,8 +228,8 @@ int main(void)
     test_disconnect_does_not_stick_buttons();
     test_invalid_pad_packet_is_not_all_buttons();
     test_pad_command_does_not_change_controller_order();
-    test_240p_filter_policy();
-    test_native_cps_progressive_output();
+    test_presentation_filters();
+    test_native_progressive_output();
     test_between_frame_punch_edges();
     test_queue_lifecycle();
     return 0;
