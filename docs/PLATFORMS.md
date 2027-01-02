@@ -54,7 +54,7 @@ NJEMU builds the same four emulator cores for PSP, PlayStation 2, PlayStation Vi
 
 Across supported hosts:
 
-- `START + SELECT` opens the emulator menu during gameplay when the frontend is available;
+- `L1 + R1` on PS2 or `START + SELECT` on other platforms opens the emulator menu during gameplay when the frontend is available;
 - generated localization catalogs and the external GBK font are runtime assets;
 - the same generated game metadata/database formats are used;
 - save states, per-game settings, NVRAM/memory-card behavior, and ROM/cache lookup are owned by common/core code unless a platform capability genuinely differs;
