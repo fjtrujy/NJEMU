@@ -215,7 +215,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: fjtrujy/ps2_drivers
-          ref: da8d8ff0e760fe392da01ce183602075e99e4380 # Keep DEV9 powered on launcher exit
+          ref: 3d87f5423abcbd2ec066a5cacbd9039cca964f6a # Keep DEV9 powered on launcher exit
           path: .ci-deps/ps2_drivers
           persist-credentials: false
 
