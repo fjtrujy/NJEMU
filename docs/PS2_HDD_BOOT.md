@@ -388,6 +388,26 @@ Further verification remains valuable on **physical PS2 internal HDD**
 hardware, especially alternate launchers and APA partitions, and for
 quantitative performance or frame-rate comparison.
 
+## Exit and physical power button (issue #48)
+
+Use the same ps2_drivers revision as the PS2 workflow for local builds.
+Rebuild both the bootstrap and the emulator when testing external IRX images.
+
+On a PS2 Fat, check APA/PFS and ATA/BDM separately with the matching launcher.
+Record the launcher version, core and storage format for each run.
+
+1. Launch a game, save a setting and return to the launcher via Exit.
+   Listen for spin-down and immediately browse the disk. Expect no spin-up
+   delay. Reopen the emulator and verify the saved setting.
+2. Relaunch and press the physical power button once during gameplay, away
+   from a save operation. Expect the disk to park and the console to enter
+   standby without a forced long press. Restart and check the volume and save.
+3. Repeat from the file browser. A launcher may independently reset DEV9,
+   so record whether the disk stops before or after the launcher appears.
+
+The host regression test checks the commands sent by the EE. Mechanical
+spin-down and the physical button still require a console test.
+
 ## Troubleshooting
 
 If the HDD launcher reports missing partition information, the program

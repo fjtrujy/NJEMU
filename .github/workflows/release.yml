@@ -215,7 +215,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: fjtrujy/ps2_drivers
-          ref: c7bcd1669c178fa0d527e5c9d371bf9a94aee291 # 2.1.0
+          ref: 3d87f5423abcbd2ec066a5cacbd9039cca964f6a # Keep DEV9 powered on launcher exit
           path: .ci-deps/ps2_drivers
           persist-credentials: false
 
@@ -229,7 +229,7 @@ jobs:
           cmake --build .ci-deps/ps2_drivers/build --target \
             ps2_drivers_irximg_check ps2_drivers_irximg_stage_check \
             ps2_drivers_img_payload_check ps2_drivers_hdd_launch_check \
-            ps2_drivers_bootstrap_args_check
+            ps2_drivers_bootstrap_args_check ps2_drivers_storage_poweroff_check
           cmake --install .ci-deps/ps2_drivers/build
           test -s "$PS2SDK/ports/lib/libps2_drivers_img.a"
           test -s "$PS2SDK/ports/include/ps2_hdd_launch.h"
