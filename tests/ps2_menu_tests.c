@@ -28,5 +28,18 @@ int main(void)
 	assert(!pad_menu_combo_pressed(shoulders));
 	assert(!pad_menu_combo_pressed(PLATFORM_PAD_R));
 	assert(pad_menu_combo_pressed(shoulders));
+	assert(!pad_menu_combo_pressed(0));
+#ifndef BUILD_NCDZ
+	/* A service or dual-start chord must not turn into a menu press
+	 * when the player releases Start or Select first. */
+	assert(!pad_menu_combo_pressed(shoulders | PLATFORM_PAD_SELECT));
+	assert(!pad_menu_combo_pressed(shoulders));
+	assert(!pad_menu_combo_pressed(0));
+	assert(!pad_menu_combo_pressed(PLATFORM_PAD_START));
+	assert(!pad_menu_combo_pressed(shoulders | PLATFORM_PAD_START));
+	assert(!pad_menu_combo_pressed(shoulders));
+	assert(!pad_menu_combo_pressed(0));
+	assert(pad_menu_combo_pressed(shoulders));
+#endif
 	return 0;
 }

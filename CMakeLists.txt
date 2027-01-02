@@ -1684,14 +1684,14 @@ if(BUILD_TESTING AND PLATFORM STREQUAL "DESKTOP")
     set_tests_properties(desktop_gamepad_tests PROPERTIES
         ENVIRONMENT "SDL_VIDEODRIVER=dummy")
 
-    if("${TARGET}" STREQUAL "NCDZ")
-        add_executable(ps2_ncdz_menu_tests
-            tests/ps2_ncdz_menu_tests.c src/common/input_driver.c src/common/input_state.c)
-        target_include_directories(ps2_ncdz_menu_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-        target_compile_definitions(ps2_ncdz_menu_tests PRIVATE PS2)
-        target_compile_options(ps2_ncdz_menu_tests PRIVATE ${WARNING_OPTIONS})
-        add_test(NAME ps2_ncdz_menu_tests COMMAND ps2_ncdz_menu_tests)
+    add_executable(ps2_menu_tests
+        tests/ps2_menu_tests.c src/common/input_driver.c src/common/input_state.c)
+    target_include_directories(ps2_menu_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_definitions(ps2_menu_tests PRIVATE PS2)
+    target_compile_options(ps2_menu_tests PRIVATE ${WARNING_OPTIONS})
+    add_test(NAME ps2_menu_tests COMMAND ps2_menu_tests)
 
+    if("${TARGET}" STREQUAL "NCDZ")
         add_executable(mp3_stop_tests tests/mp3_stop_tests.c)
         target_include_directories(mp3_stop_tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
